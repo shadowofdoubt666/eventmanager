@@ -45,9 +45,10 @@ type Server struct {
 }
 
 type authContext struct {
-	session *db.Session
-	user    *db.User
-	token   string
+	session    *db.Session
+	user       *db.User
+	token      string
+	isAPIToken bool
 }
 
 type ctxKey string
@@ -93,21 +94,21 @@ func NewServer(
 	mux.HandleFunc("GET /auth/google/callback", s.handleGoogleCallback)
 
 	// Authenticated API
-	mux.HandleFunc("GET /api/me", s.requireAuth(false, s.handleMe))
-	mux.HandleFunc("PATCH /api/me/timezone", s.requireAuth(true, s.handleUpdateTimezone))
-	mux.HandleFunc("POST /api/auth/logout", s.requireAuth(true, s.handleLogout))
-	mux.HandleFunc("POST /api/auth/logout-all", s.requireAuth(true, s.handleLogoutAll))
-	mux.HandleFunc("DELETE /api/me", s.requireAuth(true, s.handleDeleteAccount))
+	mux.HandleFunc("GET /api/me", s.requireAuth(false, true, s.handleMe))
+	mux.HandleFunc("PATCH /api/me/timezone", s.requireAuth(true, false, s.handleUpdateTimezone))
+	mux.HandleFunc("POST /api/auth/logout", s.requireAuth(true, false, s.handleLogout))
+	mux.HandleFunc("POST /api/auth/logout-all", s.requireAuth(true, false, s.handleLogoutAll))
+	mux.HandleFunc("DELETE /api/me", s.requireAuth(true, false, s.handleDeleteAccount))
 
-	mux.HandleFunc("GET /api/events", s.requireAuth(false, s.handleListEvents))
-	mux.HandleFunc("POST /api/events", s.requireAuth(true, s.handleCreateEvent))
-	mux.HandleFunc("PATCH /api/events/{id}", s.requireAuth(true, s.handleUpdateEvent))
-	mux.HandleFunc("DELETE /api/events/past", s.requireAuth(true, s.handleDeletePastEvents))
-	mux.HandleFunc("DELETE /api/events/{id}", s.requireAuth(true, s.handleDeleteEvent))
+	mux.HandleFunc("GET /api/events", s.requireAuth(false, true, s.handleListEvents))
+	mux.HandleFunc("POST /api/events", s.requireAuth(true, true, s.handleCreateEvent))
+	mux.HandleFunc("PATCH /api/events/{id}", s.requireAuth(true, true, s.handleUpdateEvent))
+	mux.HandleFunc("DELETE /api/events/past", s.requireAuth(true, true, s.handleDeletePastEvents))
+	mux.HandleFunc("DELETE /api/events/{id}", s.requireAuth(true, true, s.handleDeleteEvent))
 
-	mux.HandleFunc("POST /api/push/subscribe", s.requireAuth(true, s.handlePushSubscribe))
-	mux.HandleFunc("POST /api/push/unsubscribe", s.requireAuth(true, s.handlePushUnsubscribe))
-	mux.HandleFunc("POST /api/push/test", s.requireAuth(true, s.handlePushTest))
+	mux.HandleFunc("POST /api/push/subscribe", s.requireAuth(true, false, s.handlePushSubscribe))
+	mux.HandleFunc("POST /api/push/unsubscribe", s.requireAuth(true, false, s.handlePushUnsubscribe))
+	mux.HandleFunc("POST /api/push/test", s.requireAuth(true, false, s.handlePushTest))
 
 	// Reject any other /api/* cleanly as JSON 404
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +190,19 @@ func (s *Server) accessLogMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) requireAuth(mutating bool, next http.HandlerFunc) http.HandlerFunc {
+func parseBearerToken(r *http.Request) (string, bool) {
+	hdr := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(hdr) < 8 || !strings.EqualFold(hdr[:7], "Bearer ") {
+		return "", false
+	}
+	tok := strings.TrimSpace(hdr[7:])
+	if tok == "" {
+		return "", false
+	}
+	return tok, true
+}
+
+func (s *Server) requireAuth(mutating, allowAPIToken bool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		ip := s.ipExtractor.ClientIP(r)
@@ -204,6 +217,39 @@ func (s *Server) requireAuth(mutating bool, next http.HandlerFunc) http.HandlerF
 				writeRateLimited(w)
 				return
 			}
+		}
+
+		if bearer, hasBearer := parseBearerToken(r); hasBearer {
+			if !allowAPIToken {
+				writeError(w, http.StatusForbidden, "bearer token not permitted on this endpoint")
+				return
+			}
+			if len(s.cfg.APIToken) == 0 || subtle.ConstantTimeCompare([]byte(bearer), s.cfg.APIToken) != 1 {
+				writeError(w, http.StatusUnauthorized, "invalid api token")
+				return
+			}
+			user, err := s.store.GetUserByEmail(r.Context(), s.cfg.APITokenUserEmail)
+			if err != nil {
+				writeError(w, http.StatusUnauthorized, "api token user not found")
+				return
+			}
+			if mutating {
+				if !s.writeUserLim.Allow(user.ID) {
+					writeRateLimited(w)
+					return
+				}
+			} else {
+				if !s.readUserLim.Allow(user.ID) {
+					writeRateLimited(w)
+					return
+				}
+			}
+			ctx := context.WithValue(r.Context(), authCtxKey, &authContext{
+				user:       user,
+				isAPIToken: true,
+			})
+			next(w, r.WithContext(ctx))
+			return
 		}
 
 		c, err := r.Cookie(sessionCookieName)
@@ -382,9 +428,13 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to load account")
 		return
 	}
+	csrfToken := ""
+	if ac.session != nil {
+		csrfToken = ac.session.CSRFToken
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":             ac.user,
-		"csrf_token":       ac.session.CSRFToken,
+		"csrf_token":       csrfToken,
 		"vapid_public_key": s.cfg.VAPIDPublicKey,
 		"push_enabled":     s.pushSvc != nil && s.pushSvc.Enabled(),
 		"quotas": map[string]int{

@@ -179,6 +179,21 @@ func (s *Store) UpsertGoogleUser(
 	return &u, nil
 }
 
+func (s *Store) GetUserByEmail(ctx context.Context, email string) (*User, error) {
+	var u User
+	err := s.reader.QueryRowContext(ctx, `
+		SELECT id, google_sub, email, name, avatar_url, timezone, created_at, last_login_at
+		FROM users WHERE lower(email) = lower(?) LIMIT 1
+	`, email).Scan(&u.ID, &u.GoogleSub, &u.Email, &u.Name, &u.AvatarURL, &u.Timezone, &u.CreatedAt, &u.LastLoginAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
 func (s *Store) UpdateUserTimezone(ctx context.Context, userID, tz string) error {
 	res, err := s.writer.ExecContext(ctx, `UPDATE users SET timezone = ? WHERE id = ?`, tz, userID)
 	if err != nil {

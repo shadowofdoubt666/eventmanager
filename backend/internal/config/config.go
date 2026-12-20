@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"net/netip"
@@ -32,8 +33,10 @@ type Config struct {
 	MaxEventsPerUser int
 	MaxPushPerUser   int
 	MaxSessPerUser   int
-	MaxTotalUsers    int
-	AllowCDNFonts    bool
+	MaxTotalUsers     int
+	AllowCDNFonts     bool
+	APIToken          []byte
+	APITokenUserEmail string
 }
 
 func Load() (*Config, error) {
@@ -123,6 +126,22 @@ func Load() (*Config, error) {
 		} else {
 			return nil, fmt.Errorf("SESSION_SECRET must be at least 32 bytes (64 hex chars)")
 		}
+	}
+
+	apiTokenRaw := strings.TrimSpace(os.Getenv("API_TOKEN"))
+	apiTokenEmail := strings.ToLower(strings.TrimSpace(os.Getenv("API_TOKEN_USER_EMAIL")))
+	if apiTokenRaw != "" {
+		if len(apiTokenRaw) < 32 {
+			return nil, fmt.Errorf("API_TOKEN must be at least 32 characters")
+		}
+		if secretRaw != "" && subtle.ConstantTimeCompare([]byte(apiTokenRaw), []byte(secretRaw)) == 1 {
+			return nil, fmt.Errorf("API_TOKEN must be distinct from SESSION_SECRET")
+		}
+		if apiTokenEmail == "" {
+			return nil, fmt.Errorf("API_TOKEN_USER_EMAIL is required when API_TOKEN is set")
+		}
+		cfg.APIToken = []byte(apiTokenRaw)
+		cfg.APITokenUserEmail = apiTokenEmail
 	}
 
 	return cfg, nil

@@ -188,6 +188,95 @@ func TestEventsCRUDCSRFIDORAndPastClear(t *testing.T) {
 	}
 }
 
+func TestAPITokenAuthAndRestrictions(t *testing.T) {
+	store, err := db.Open(filepath.Join(t.TempDir(), "token.db"), 64)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	tokenVal := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	cfg := &config.Config{
+		ListenAddr:        ":8080",
+		BasePath:          "/eventmanager",
+		PublicURL:         "https://example.com/eventmanager",
+		PublicOrigin:      "https://example.com",
+		PublicHTTPS:       true,
+		SessionSecret:     []byte("fedcba9876543210fedcba9876543210"),
+		AllowRegistration: true,
+		MaxEventsPerUser:  300,
+		MaxPushPerUser:    2,
+		MaxSessPerUser:    5,
+		MaxTotalUsers:     100,
+		APIToken:          []byte(tokenVal),
+		APITokenUserEmail: "owner@example.com",
+	}
+	srv := NewServer(cfg, store, nil, push.NewService(store, noopSender{}, cfg.BasePath, nil), nil)
+
+	doBearer := func(method, path, tok, payload string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, bytes.NewBufferString(payload))
+		if payload != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		if tok != "" {
+			r.Header.Set("Authorization", "Bearer "+tok)
+		}
+		rr := httptest.NewRecorder()
+		srv.ServeHTTP(rr, r)
+		return rr
+	}
+
+	// Valid token before user exists -> 401
+	if rr := doBearer(http.MethodGet, "/api/events", tokenVal, ""); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 before user exists, got %d", rr.Code)
+	}
+
+	// Create user matching APITokenUserEmail
+	_, _ = createAuthedUser(t, store, "sub-owner", "owner@example.com")
+
+	// Wrong token -> 401
+	if rr := doBearer(http.MethodGet, "/api/events", "wrong-token-value-12345678901234567890", ""); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on wrong token, got %d", rr.Code)
+	}
+
+	// Valid token GET /api/me
+	if rr := doBearer(http.MethodGet, "/api/me", tokenVal, ""); rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 on GET /api/me with bearer, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// Valid token CRUD on events without cookies/CSRF
+	future := time.Now().Add(3 * time.Hour).Unix()
+	rrCreate := doBearer(http.MethodPost, "/api/events", tokenVal, `{"title":"Concert","starts_at":`+jsonInt(future)+`,"reminder_offset_min":60}`)
+	if rrCreate.Code != http.StatusCreated {
+		t.Fatalf("expected 201 create event via bearer, got %d: %s", rrCreate.Code, rrCreate.Body.String())
+	}
+	var created struct {
+		Event db.Event `json:"event"`
+	}
+	_ = json.Unmarshal(rrCreate.Body.Bytes(), &created)
+
+	rrPatch := doBearer(http.MethodPatch, "/api/events/"+created.Event.ID, tokenVal, `{"title":"Concert Updated","starts_at":`+jsonInt(future+3600)+`,"reminder_offset_min":15}`)
+	if rrPatch.Code != http.StatusOK {
+		t.Fatalf("expected 200 patch event via bearer, got %d: %s", rrPatch.Code, rrPatch.Body.String())
+	}
+
+	rrDel := doBearer(http.MethodDelete, "/api/events/"+created.Event.ID, tokenVal, "")
+	if rrDel.Code != http.StatusOK {
+		t.Fatalf("expected 200 delete event via bearer, got %d", rrDel.Code)
+	}
+
+	// Restricted endpoints must reject Bearer with 403
+	for _, tc := range []struct{ method, path, body string }{
+		{http.MethodDelete, "/api/me", `{"confirm":true}`},
+		{http.MethodPost, "/api/auth/logout", ""},
+		{http.MethodPost, "/api/push/subscribe", `{"endpoint":"https://fcm.googleapis.com/fcm/send/x","keys":{"p256dh":"12345678901234567890","auth":"1234567890"}}`},
+	} {
+		if rr := doBearer(tc.method, tc.path, tokenVal, tc.body); rr.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for bearer on %s %s, got %d", tc.method, tc.path, rr.Code)
+		}
+	}
+}
+
 func jsonInt(v int64) string {
 	b, _ := json.Marshal(v)
 	return string(b)
