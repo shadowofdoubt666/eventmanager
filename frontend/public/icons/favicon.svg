@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A6E"/>
+      <stop offset="52%" stop-color="#0C172B"/>
+      <stop offset="100%" stop-color="#060A14"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="24" y1="20" x2="104" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="34" y1="42" x2="50" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4DA6FF"/>
+      <stop offset="100%" stop-color="#0A84FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="5" y="5" width="118" height="118" rx="27" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+  <rect x="20" y="24" width="88" height="80" rx="20" fill="url(#glass)" stroke="#FFFFFF" stroke-opacity="0.26" stroke-width="1.5"/>
+  <circle cx="40" cy="48" r="6" fill="url(#accent)"/>
+  <rect x="54" y="44" width="38" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.92"/>
+  <circle cx="40" cy="68" r="4.5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <rect x="54" y="64" width="30" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="40" cy="86" r="4.5" fill="#FFFFFF" fill-opacity="0.32"/>
+  <rect x="54" y="82.5" width="22" height="6.5" rx="3.25" fill="#FFFFFF" fill-opacity="0.36"/>
+</svg>

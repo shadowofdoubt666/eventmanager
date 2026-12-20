@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+README.md
+Caddyfile.example
+docker-compose.yml
+data/
+frontend/node_modules
+frontend/dist
+backend/internal/web/dist/*
+!backend/internal/web/dist/.gitkeep
+*.db
+*.db-wal
+*.db-shm

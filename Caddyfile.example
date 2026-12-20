@@ -1,0 +1,22 @@
+# Example Caddyfile for hosting EventManager behind Caddy with automatic HTTPS.
+#
+# Option A: Root domain (set APP_BASE_PATH= and APP_PUBLIC_URL=https://events.example.com)
+# events.example.com {
+#     reverse_proxy eventmanager:8080 {
+#         header_up X-Real-IP {remote_host}
+#     }
+# }
+#
+# Option B: Subpath mount (set APP_BASE_PATH=/eventmanager and APP_PUBLIC_URL=https://example.com/eventmanager)
+example.com {
+    handle /eventmanager {
+        redir * /eventmanager/ 308
+    }
+
+    handle_path /eventmanager/* {
+        reverse_proxy eventmanager:8080 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Prefix /eventmanager
+        }
+    }
+}

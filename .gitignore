@@ -1,0 +1,28 @@
+# OS & editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Environment & local state
+.env
+.env.local
+.env.*.local
+data/
+*.db
+*.db-shm
+*.db-wal
+*.db.gz
+
+# Backend build artifacts
+backend/bin/
+backend/eventmanager
+backend/internal/web/dist/*
+!backend/internal/web/dist/.gitkeep
+coverage.out
+
+# Frontend build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.tsbuildinfo
