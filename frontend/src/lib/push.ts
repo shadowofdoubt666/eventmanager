@@ -61,10 +61,26 @@ export async function subscribeBrowserPush(vapidPublicKey: string): Promise<{
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-    });
+    try {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.toLowerCase().includes("push service error")) {
+        const isBrave = "brave" in navigator;
+        if (isBrave) {
+          throw new Error(
+            'In Brave, enable "Use Google services for push messaging" in brave://settings/privacy, then restart Brave.',
+          );
+        }
+        throw new Error(
+          "Browser push service unavailable. Check browser push/privacy settings and make sure you are not in incognito mode.",
+        );
+      }
+      throw err;
+    }
   }
   const json = sub.toJSON();
   if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
