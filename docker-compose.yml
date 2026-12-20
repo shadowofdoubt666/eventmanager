@@ -21,7 +21,7 @@ services:
     pids_limit: 64
     cpus: 0.50
     healthcheck:
-      test: ["/eventmanager", "healthcheck"]
+      test: ["CMD", "/eventmanager", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
