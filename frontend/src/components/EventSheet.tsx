@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Trash2, X } from "lucide-react";
-import type { EventItem, ReminderOffset } from "../lib/api";
+import type { EventItem, Recurrence, ReminderOffset } from "../lib/api";
 import { combineLocalDateTime, toLocalDateInput, toLocalTimeInput } from "../lib/agenda";
 
 interface EventSheetProps {
@@ -11,6 +11,7 @@ interface EventSheetProps {
     title: string;
     starts_at: number;
     reminder_offset_min: ReminderOffset;
+    recurrence: Recurrence;
   }) => Promise<void>;
   onDelete?: () => Promise<void>;
 }
@@ -21,6 +22,14 @@ const REMINDER_OPTIONS: Array<{ value: ReminderOffset; label: string }> = [
   { value: 15, label: "15m" },
   { value: 60, label: "1h" },
   { value: 1440, label: "1d" },
+];
+
+const RECURRENCE_OPTIONS: Array<{ value: Recurrence; label: string }> = [
+  { value: "none", label: "None" },
+  { value: "daily", label: "Daily" },
+  { value: "weekly", label: "Weekly" },
+  { value: "monthly", label: "Monthly" },
+  { value: "yearly", label: "Yearly" },
 ];
 
 function computeDefaultDate(): Date {
@@ -50,6 +59,7 @@ export function EventSheet({
   const [reminder, setReminder] = useState<ReminderOffset>(
     event ? event.reminder_offset_min : defaultReminder,
   );
+  const [recurrence, setRecurrence] = useState<Recurrence>(event?.recurrence ?? "none");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -95,6 +105,7 @@ export function EventSheet({
         title: cleanTitle,
         starts_at: startsAt,
         reminder_offset_min: reminder,
+        recurrence,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save event.");
@@ -238,6 +249,28 @@ export function EventSheet({
                     type="button"
                     disabled={busy}
                     onClick={() => setReminder(opt.value)}
+                    className={`min-h-[40px] cursor-pointer rounded-xl px-1 text-[12px] font-semibold ${
+                      active ? "pill-btn-active" : "pill-btn"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <span className="mb-1.5 block text-[12px] font-semibold text-secondary">Repeat</span>
+            <div className="grid grid-cols-5 gap-1.5">
+              {RECURRENCE_OPTIONS.map((opt) => {
+                const active = recurrence === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setRecurrence(opt.value)}
                     className={`min-h-[40px] cursor-pointer rounded-xl px-1 text-[12px] font-semibold ${
                       active ? "pill-btn-active" : "pill-btn"
                     }`}

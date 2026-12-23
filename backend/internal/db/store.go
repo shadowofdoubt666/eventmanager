@@ -40,6 +40,23 @@ type Session struct {
 	LastSeenAt int64
 }
 
+const (
+	RecurrenceNone    = "none"
+	RecurrenceDaily   = "daily"
+	RecurrenceWeekly  = "weekly"
+	RecurrenceMonthly = "monthly"
+	RecurrenceYearly  = "yearly"
+)
+
+func ValidRecurrence(r string) bool {
+	switch r {
+	case RecurrenceNone, RecurrenceDaily, RecurrenceWeekly, RecurrenceMonthly, RecurrenceYearly:
+		return true
+	default:
+		return false
+	}
+}
+
 type Event struct {
 	ID                string `json:"id"`
 	UserID            string `json:"-"`
@@ -48,6 +65,7 @@ type Event struct {
 	ReminderOffsetMin *int   `json:"reminder_offset_min"`
 	ReminderAt        *int64 `json:"reminder_at,omitempty"`
 	ReminderSentAt    *int64 `json:"-"`
+	Recurrence        string `json:"recurrence"`
 	CreatedAt         int64  `json:"created_at"`
 	UpdatedAt         int64  `json:"updated_at"`
 }
@@ -343,7 +361,7 @@ func (s *Store) CountUserResources(ctx context.Context, userID string) (UserQuot
 
 func (s *Store) ListEvents(ctx context.Context, userID string) ([]Event, error) {
 	rows, err := s.reader.QueryContext(ctx, `
-		SELECT id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, created_at, updated_at
+		SELECT id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, recurrence, created_at, updated_at
 		FROM events
 		WHERE user_id = ?
 		ORDER BY starts_at ASC, created_at ASC
@@ -359,7 +377,7 @@ func (s *Store) ListEvents(ctx context.Context, userID string) ([]Event, error) 
 		if err := rows.Scan(
 			&ev.ID, &ev.UserID, &ev.Title, &ev.StartsAt,
 			&ev.ReminderOffsetMin, &ev.ReminderAt, &ev.ReminderSentAt,
-			&ev.CreatedAt, &ev.UpdatedAt,
+			&ev.Recurrence, &ev.CreatedAt, &ev.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -368,7 +386,10 @@ func (s *Store) ListEvents(ctx context.Context, userID string) ([]Event, error) 
 	return out, rows.Err()
 }
 
-func (s *Store) CreateEvent(ctx context.Context, userID, title string, startsAt int64, reminderOffset *int, maxEvents int) (*Event, error) {
+func (s *Store) CreateEvent(ctx context.Context, userID, title string, startsAt int64, reminderOffset *int, recurrence string, maxEvents int) (*Event, error) {
+	if recurrence == "" {
+		recurrence = RecurrenceNone
+	}
 	id, err := RandomHex(16)
 	if err != nil {
 		return nil, err
@@ -399,9 +420,9 @@ func (s *Store) CreateEvent(ctx context.Context, userID, title string, startsAt 
 	}
 
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO events (id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, id, userID, title, startsAt, reminderOffset, remAt, sentAt, now, now)
+		INSERT INTO events (id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, recurrence, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, userID, title, startsAt, reminderOffset, remAt, sentAt, recurrence, now, now)
 	if err != nil {
 		return nil, err
 	}
@@ -418,12 +439,16 @@ func (s *Store) CreateEvent(ctx context.Context, userID, title string, startsAt 
 		ReminderOffsetMin: reminderOffset,
 		ReminderAt:        remAt,
 		ReminderSentAt:    sentAt,
+		Recurrence:        recurrence,
 		CreatedAt:         now,
 		UpdatedAt:         now,
 	}, nil
 }
 
-func (s *Store) UpdateEvent(ctx context.Context, userID, eventID, title string, startsAt int64, reminderOffset *int) (*Event, error) {
+func (s *Store) UpdateEvent(ctx context.Context, userID, eventID, title string, startsAt int64, reminderOffset *int, recurrence string) (*Event, error) {
+	if recurrence == "" {
+		recurrence = RecurrenceNone
+	}
 	now := time.Now().Unix()
 
 	tx, err := s.writer.BeginTx(ctx, nil)
@@ -434,13 +459,13 @@ func (s *Store) UpdateEvent(ctx context.Context, userID, eventID, title string, 
 
 	var existing Event
 	err = tx.QueryRowContext(ctx, `
-		SELECT id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, created_at, updated_at
+		SELECT id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, recurrence, created_at, updated_at
 		FROM events
 		WHERE id = ? AND user_id = ?
 	`, eventID, userID).Scan(
 		&existing.ID, &existing.UserID, &existing.Title, &existing.StartsAt,
 		&existing.ReminderOffsetMin, &existing.ReminderAt, &existing.ReminderSentAt,
-		&existing.CreatedAt, &existing.UpdatedAt,
+		&existing.Recurrence, &existing.CreatedAt, &existing.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -466,9 +491,9 @@ func (s *Store) UpdateEvent(ctx context.Context, userID, eventID, title string, 
 
 	_, err = tx.ExecContext(ctx, `
 		UPDATE events
-		SET title = ?, starts_at = ?, reminder_offset_min = ?, reminder_at = ?, reminder_sent_at = ?, updated_at = ?
+		SET title = ?, starts_at = ?, reminder_offset_min = ?, reminder_at = ?, reminder_sent_at = ?, recurrence = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?
-	`, title, startsAt, reminderOffset, remAt, sentAt, now, eventID, userID)
+	`, title, startsAt, reminderOffset, remAt, sentAt, recurrence, now, eventID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -482,6 +507,7 @@ func (s *Store) UpdateEvent(ctx context.Context, userID, eventID, title string, 
 	existing.ReminderOffsetMin = reminderOffset
 	existing.ReminderAt = remAt
 	existing.ReminderSentAt = sentAt
+	existing.Recurrence = recurrence
 	existing.UpdatedAt = now
 	return &existing, nil
 }
@@ -499,12 +525,127 @@ func (s *Store) DeleteEvent(ctx context.Context, userID, eventID string) error {
 }
 
 func (s *Store) DeletePastEvents(ctx context.Context, userID string, nowUnix int64) (int64, error) {
-	res, err := s.writer.ExecContext(ctx, `DELETE FROM events WHERE user_id = ? AND starts_at < ?`, userID, nowUnix)
+	res, err := s.writer.ExecContext(ctx, `DELETE FROM events WHERE user_id = ? AND recurrence = 'none' AND starts_at < ?`, userID, nowUnix)
 	if err != nil {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
 	return n, nil
+}
+
+func daysInMonth(year int, month time.Month) int {
+	return time.Date(year, month+1, 0, 0, 0, 0, 0, time.UTC).Day()
+}
+
+func nextOccurrenceUnix(startsAt int64, recurrence, tzName string) (int64, bool) {
+	loc, err := time.LoadLocation(tzName)
+	if err != nil {
+		loc = time.UTC
+	}
+	t := time.Unix(startsAt, 0).In(loc)
+	switch recurrence {
+	case RecurrenceDaily:
+		return t.AddDate(0, 0, 1).Unix(), true
+	case RecurrenceWeekly:
+		return t.AddDate(0, 0, 7).Unix(), true
+	case RecurrenceMonthly:
+		year, month, day := t.Date()
+		nextMonth := month + 1
+		nextYear := year
+		if nextMonth > time.December {
+			nextMonth = time.January
+			nextYear++
+		}
+		if maxDay := daysInMonth(nextYear, nextMonth); day > maxDay {
+			day = maxDay
+		}
+		return time.Date(nextYear, nextMonth, day, t.Hour(), t.Minute(), t.Second(), 0, loc).Unix(), true
+	case RecurrenceYearly:
+		year, month, day := t.Date()
+		nextYear := year + 1
+		if maxDay := daysInMonth(nextYear, month); day > maxDay {
+			day = maxDay
+		}
+		return time.Date(nextYear, month, day, t.Hour(), t.Minute(), t.Second(), 0, loc).Unix(), true
+	default:
+		return startsAt, false
+	}
+}
+
+// AdvanceDueRecurringEvents rolls forward any recurring events whose starts_at is in the past.
+func (s *Store) AdvanceDueRecurringEvents(ctx context.Context, nowUnix int64) (int, error) {
+	tx, err := s.writer.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx, `
+		SELECT e.id, e.starts_at, e.reminder_offset_min, e.recurrence, u.timezone
+		FROM events e
+		JOIN users u ON u.id = e.user_id
+		WHERE e.recurrence != 'none' AND e.starts_at < ?
+	`, nowUnix)
+	if err != nil {
+		return 0, err
+	}
+
+	type recurringRow struct {
+		id         string
+		startsAt   int64
+		offsetMin  *int
+		recurrence string
+		timezone   string
+	}
+	var items []recurringRow
+	for rows.Next() {
+		var r recurringRow
+		if err := rows.Scan(&r.id, &r.startsAt, &r.offsetMin, &r.recurrence, &r.timezone); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		items = append(items, r)
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	if len(items) == 0 {
+		return 0, nil
+	}
+
+	updated := 0
+	for _, it := range items {
+		nextStarts := it.startsAt
+		for i := 0; i < 1200 && nextStarts < nowUnix; i++ {
+			cand, ok := nextOccurrenceUnix(nextStarts, it.recurrence, it.timezone)
+			if !ok || cand <= nextStarts {
+				break
+			}
+			nextStarts = cand
+		}
+		if nextStarts <= it.startsAt {
+			continue
+		}
+		remAt := computeReminderAt(nextStarts, it.offsetMin)
+		var sentAt *int64
+		if remAt != nil && *remAt < nowUnix-60 {
+			skipped := int64(-1)
+			sentAt = &skipped
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE events
+			SET starts_at = ?, reminder_at = ?, reminder_sent_at = ?, updated_at = ?
+			WHERE id = ?
+		`, nextStarts, remAt, sentAt, nowUnix, it.id); err != nil {
+			return 0, err
+		}
+		updated++
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return updated, nil
 }
 
 func (s *Store) UpsertPushSubscription(ctx context.Context, userID, endpoint, p256dh, auth, userAgent string, maxPerUser int) (*PushSubscription, error) {

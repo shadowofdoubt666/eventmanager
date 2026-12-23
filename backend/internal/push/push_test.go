@@ -48,11 +48,11 @@ func TestSchedulerIdempotencyStaleSkipAnd410Cleanup(t *testing.T) {
 	now := time.Now()
 	off15 := 15
 	// Due right now (starts in 15 min -> reminder_at == now)
-	if _, err := store.CreateEvent(ctx, user.ID, "Standup", now.Add(15*time.Minute).Unix(), &off15, 50); err != nil {
+	if _, err := store.CreateEvent(ctx, user.ID, "Standup", now.Add(15*time.Minute).Unix(), &off15, db.RecurrenceNone, 50); err != nil {
 		t.Fatalf("create due event: %v", err)
 	}
 	// Future event (starts in 3 hours -> reminder not due yet)
-	if _, err := store.CreateEvent(ctx, user.ID, "Dinner", now.Add(3*time.Hour).Unix(), &off15, 50); err != nil {
+	if _, err := store.CreateEvent(ctx, user.ID, "Dinner", now.Add(3*time.Hour).Unix(), &off15, db.RecurrenceNone, 50); err != nil {
 		t.Fatalf("create future event: %v", err)
 	}
 

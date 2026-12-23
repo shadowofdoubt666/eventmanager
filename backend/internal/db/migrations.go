@@ -63,6 +63,15 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
 `,
 	},
+	{
+		version: 2,
+		sql: `
+ALTER TABLE events ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'none'
+	CHECK (recurrence IN ('none', 'daily', 'weekly', 'monthly', 'yearly'));
+CREATE INDEX IF NOT EXISTS idx_events_recurrence_starts ON events(recurrence, starts_at)
+	WHERE recurrence != 'none';
+`,
+	},
 }
 
 func (s *Store) migrate() error {

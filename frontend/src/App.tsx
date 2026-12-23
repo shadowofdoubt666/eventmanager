@@ -6,6 +6,7 @@ import {
   OfflineError,
   setCsrfToken,
   type EventItem,
+  type Recurrence,
   type ReminderOffset,
   type UserProfile,
   type UserQuotas,
@@ -178,6 +179,7 @@ export function App() {
     title: string;
     starts_at: number;
     reminder_offset_min: ReminderOffset;
+    recurrence: Recurrence;
   }) {
     if (editingEvent) {
       await api.updateEvent(editingEvent.id, payload);

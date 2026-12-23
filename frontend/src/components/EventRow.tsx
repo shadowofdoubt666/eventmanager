@@ -1,4 +1,4 @@
-import { Bell } from "lucide-react";
+import { Bell, Repeat } from "lucide-react";
 import type { EventItem } from "../lib/api";
 import { formatEventTime } from "../lib/agenda";
 
@@ -39,9 +39,18 @@ export function EventRow({ event, section, nowMs, disabled, onSelect }: EventRow
         </div>
       </div>
 
-      {event.reminder_offset_min !== null && !isPast && (
-        <Bell className="h-4 w-4 shrink-0 text-tertiary" strokeWidth={1.8} aria-label="Reminder set" />
-      )}
+      <div className="flex shrink-0 items-center gap-2">
+        {event.recurrence && event.recurrence !== "none" && (
+          <Repeat
+            className="h-3.5 w-3.5 text-tertiary"
+            strokeWidth={1.8}
+            aria-label={`Repeats ${event.recurrence}`}
+          />
+        )}
+        {event.reminder_offset_min !== null && !isPast && (
+          <Bell className="h-4 w-4 text-tertiary" strokeWidth={1.8} aria-label="Reminder set" />
+        )}
+      </div>
     </button>
   );
 }

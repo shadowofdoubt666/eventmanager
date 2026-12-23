@@ -42,13 +42,13 @@ func TestRegistrationKillSwitchAndUserQuotas(t *testing.T) {
 
 	// Event quota enforcement
 	future := time.Now().Add(2 * time.Hour).Unix()
-	if _, err := s.CreateEvent(ctx, admin.ID, "E1", future, nil, 2); err != nil {
+	if _, err := s.CreateEvent(ctx, admin.ID, "E1", future, nil, RecurrenceNone, 2); err != nil {
 		t.Fatalf("create E1: %v", err)
 	}
-	if _, err := s.CreateEvent(ctx, admin.ID, "E2", future+60, nil, 2); err != nil {
+	if _, err := s.CreateEvent(ctx, admin.ID, "E2", future+60, nil, RecurrenceNone, 2); err != nil {
 		t.Fatalf("create E2: %v", err)
 	}
-	if _, err := s.CreateEvent(ctx, admin.ID, "E3", future+120, nil, 2); !errors.Is(err, ErrEventQuotaExceeded) {
+	if _, err := s.CreateEvent(ctx, admin.ID, "E3", future+120, nil, RecurrenceNone, 2); !errors.Is(err, ErrEventQuotaExceeded) {
 		t.Fatalf("expected ErrEventQuotaExceeded, got %v", err)
 	}
 
@@ -68,13 +68,13 @@ func TestTenantIsolationAndCascadeDelete(t *testing.T) {
 
 	future := time.Now().Add(time.Hour).Unix()
 	off := 15
-	ev, err := s.CreateEvent(ctx, u1.ID, "Private", future, &off, 50)
+	ev, err := s.CreateEvent(ctx, u1.ID, "Private", future, &off, RecurrenceNone, 50)
 	if err != nil {
 		t.Fatalf("CreateEvent: %v", err)
 	}
 
 	// User 2 cannot update or delete User 1's event
-	if _, err := s.UpdateEvent(ctx, u2.ID, ev.ID, "Hacked", future, nil); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateEvent(ctx, u2.ID, ev.ID, "Hacked", future, nil, RecurrenceNone); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound on cross-tenant update, got %v", err)
 	}
 	if err := s.DeleteEvent(ctx, u2.ID, ev.ID); !errors.Is(err, ErrNotFound) {
@@ -101,5 +101,57 @@ func TestTenantIsolationAndCascadeDelete(t *testing.T) {
 	evs, _ := s.ListEvents(ctx, u1.ID)
 	if len(evs) != 0 {
 		t.Fatalf("expected 0 events after cascade delete, got %d", len(evs))
+	}
+}
+
+func TestAdvanceDueRecurringEvents(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+
+	u, err := s.UpsertGoogleUser(ctx, "sub-rec", "rec@example.com", "Rec", "", true, true, 10)
+	if err != nil {
+		t.Fatalf("UpsertGoogleUser: %v", err)
+	}
+	if err := s.UpdateUserTimezone(ctx, u.ID, "Europe/Moscow"); err != nil {
+		t.Fatalf("UpdateUserTimezone: %v", err)
+	}
+
+	loc, _ := time.LoadLocation("Europe/Moscow")
+	jan31 := time.Date(2027, 1, 31, 10, 0, 0, 0, loc).Unix()
+	feb01 := time.Date(2027, 2, 1, 10, 0, 0, 0, loc).Unix()
+	off := 1440
+
+	ev, err := s.CreateEvent(ctx, u.ID, "Monthly Bill", jan31, &off, RecurrenceMonthly, 50)
+	if err != nil {
+		t.Fatalf("CreateEvent: %v", err)
+	}
+	if _, err := s.CreateEvent(ctx, u.ID, "One-off Past", jan31, nil, RecurrenceNone, 50); err != nil {
+		t.Fatalf("CreateEvent one-off: %v", err)
+	}
+
+	// DeletePastEvents should only delete non-recurring events.
+	deleted, err := s.DeletePastEvents(ctx, u.ID, feb01)
+	if err != nil || deleted != 1 {
+		t.Fatalf("DeletePastEvents: deleted=%d err=%v", deleted, err)
+	}
+
+	updated, err := s.AdvanceDueRecurringEvents(ctx, feb01)
+	if err != nil || updated != 1 {
+		t.Fatalf("AdvanceDueRecurringEvents: updated=%d err=%v", updated, err)
+	}
+
+	evs, err := s.ListEvents(ctx, u.ID)
+	if err != nil || len(evs) != 1 {
+		t.Fatalf("ListEvents: len=%d err=%v", len(evs), err)
+	}
+	if evs[0].ID != ev.ID {
+		t.Fatalf("unexpected event ID %s", evs[0].ID)
+	}
+	expectedFeb28 := time.Date(2027, 2, 28, 10, 0, 0, 0, loc).Unix()
+	if evs[0].StartsAt != expectedFeb28 {
+		t.Fatalf("expected clamped Feb 28 (%d), got %d", expectedFeb28, evs[0].StartsAt)
+	}
+	if evs[0].ReminderSentAt != nil {
+		t.Fatalf("expected reminder_sent_at reset to nil, got %v", *evs[0].ReminderSentAt)
 	}
 }

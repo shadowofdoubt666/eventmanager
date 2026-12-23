@@ -504,6 +504,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	ac := getAuth(r)
+	_, _ = s.store.AdvanceDueRecurringEvents(r.Context(), time.Now().Unix())
 	events, err := s.store.ListEvents(r.Context(), ac.user.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load events")
@@ -516,26 +517,34 @@ type eventPayload struct {
 	Title             string `json:"title"`
 	StartsAt          int64  `json:"starts_at"`
 	ReminderOffsetMin *int   `json:"reminder_offset_min"`
+	Recurrence        string `json:"recurrence"`
 }
 
-func validateEventPayload(p *eventPayload) (string, error) {
+func validateEventPayload(p *eventPayload) (string, string, error) {
 	title := strings.TrimSpace(p.Title)
 	nRunes := utf8.RuneCountInString(title)
 	if nRunes < 1 || nRunes > 140 {
-		return "", errors.New("title must be 1 to 140 characters")
+		return "", "", errors.New("title must be 1 to 140 characters")
 	}
 	// Accept timestamps between year 2000 and year 2200.
 	if p.StartsAt < 946684800 || p.StartsAt > 7258118400 {
-		return "", errors.New("starts_at is out of supported range")
+		return "", "", errors.New("starts_at is out of supported range")
 	}
 	if p.ReminderOffsetMin != nil {
 		switch *p.ReminderOffsetMin {
 		case 0, 15, 60, 1440:
 		default:
-			return "", errors.New("reminder_offset_min must be null, 0, 15, 60, or 1440")
+			return "", "", errors.New("reminder_offset_min must be null, 0, 15, 60, or 1440")
 		}
 	}
-	return title, nil
+	recurrence := strings.TrimSpace(strings.ToLower(p.Recurrence))
+	if recurrence == "" {
+		recurrence = db.RecurrenceNone
+	}
+	if !db.ValidRecurrence(recurrence) {
+		return "", "", errors.New("recurrence must be none, daily, weekly, monthly, or yearly")
+	}
+	return title, recurrence, nil
 }
 
 func (s *Server) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
@@ -545,13 +554,13 @@ func (s *Server) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	title, err := validateEventPayload(&body)
+	title, recurrence, err := validateEventPayload(&body)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	ev, err := s.store.CreateEvent(r.Context(), ac.user.ID, title, body.StartsAt, body.ReminderOffsetMin, s.cfg.MaxEventsPerUser)
+	ev, err := s.store.CreateEvent(r.Context(), ac.user.ID, title, body.StartsAt, body.ReminderOffsetMin, recurrence, s.cfg.MaxEventsPerUser)
 	if errors.Is(err, db.ErrEventQuotaExceeded) {
 		writeError(w, http.StatusForbidden, "event limit reached")
 		return
@@ -575,13 +584,13 @@ func (s *Server) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	title, err := validateEventPayload(&body)
+	title, recurrence, err := validateEventPayload(&body)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	ev, err := s.store.UpdateEvent(r.Context(), ac.user.ID, id, title, body.StartsAt, body.ReminderOffsetMin)
+	ev, err := s.store.UpdateEvent(r.Context(), ac.user.ID, id, title, body.StartsAt, body.ReminderOffsetMin, recurrence)
 	if errors.Is(err, db.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "event not found")
 		return

@@ -133,10 +133,13 @@ func (s *Service) RunWorker(ctx context.Context) {
 }
 
 func (s *Service) ProcessDue(ctx context.Context) {
+	now := s.now().Unix()
+	if _, err := s.store.AdvanceDueRecurringEvents(ctx, now); err != nil {
+		s.logger.Error("advance recurring events failed", "err", err)
+	}
 	if !s.Enabled() {
 		return
 	}
-	now := s.now().Unix()
 	staleCutoff := now - int64(staleReminderAge.Seconds())
 
 	due, err := s.store.ClaimDueReminders(ctx, now, staleCutoff, claimBatchLimit)

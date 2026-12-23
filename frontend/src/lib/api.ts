@@ -1,6 +1,7 @@
 import { appUrl } from "./basePath";
 
 export type ReminderOffset = null | 0 | 15 | 60 | 1440;
+export type Recurrence = "none" | "daily" | "weekly" | "monthly" | "yearly";
 
 export interface UserProfile {
   id: string;
@@ -33,6 +34,7 @@ export interface EventItem {
   starts_at: number;
   reminder_offset_min: ReminderOffset;
   reminder_at?: number | null;
+  recurrence: Recurrence;
   created_at: number;
   updated_at: number;
 }
@@ -102,10 +104,21 @@ export const api = {
   deleteAccount: () => request<{ deleted: boolean }>("DELETE", "/api/me", { confirm: true }),
 
   listEvents: () => request<{ events: EventItem[] }>("GET", "/api/events"),
-  createEvent: (payload: { title: string; starts_at: number; reminder_offset_min: ReminderOffset }) =>
-    request<{ event: EventItem }>("POST", "/api/events", payload),
-  updateEvent: (id: string, payload: { title: string; starts_at: number; reminder_offset_min: ReminderOffset }) =>
-    request<{ event: EventItem }>("PATCH", `/api/events/${encodeURIComponent(id)}`, payload),
+  createEvent: (payload: {
+    title: string;
+    starts_at: number;
+    reminder_offset_min: ReminderOffset;
+    recurrence: Recurrence;
+  }) => request<{ event: EventItem }>("POST", "/api/events", payload),
+  updateEvent: (
+    id: string,
+    payload: {
+      title: string;
+      starts_at: number;
+      reminder_offset_min: ReminderOffset;
+      recurrence: Recurrence;
+    },
+  ) => request<{ event: EventItem }>("PATCH", `/api/events/${encodeURIComponent(id)}`, payload),
   deleteEvent: (id: string) =>
     request<{ deleted: boolean }>("DELETE", `/api/events/${encodeURIComponent(id)}`),
   deletePastEvents: () => request<{ deleted: number }>("DELETE", "/api/events/past"),
