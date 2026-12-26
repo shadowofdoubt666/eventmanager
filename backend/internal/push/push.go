@@ -263,6 +263,8 @@ func formatReminderBody(startsAt int64, offsetMin *int, tzName string) string {
 		return fmt.Sprintf("In 1 hour · %s", clock)
 	case 1440:
 		return fmt.Sprintf("Tomorrow · %s", clock)
+	case 43200:
+		return fmt.Sprintf("In 30 days · %s", clock)
 	default:
 		return fmt.Sprintf("Starts at %s", clock)
 	}

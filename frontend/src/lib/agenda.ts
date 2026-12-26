@@ -130,6 +130,8 @@ export function formatReminderLabel(offset: ReminderOffset): string {
       return "1h before";
     case 1440:
       return "1d before";
+    case 43200:
+      return "30d before";
     default:
       return "Off";
   }

@@ -155,3 +155,25 @@ func TestAdvanceDueRecurringEvents(t *testing.T) {
 		t.Fatalf("expected reminder_sent_at reset to nil, got %v", *evs[0].ReminderSentAt)
 	}
 }
+
+func TestMonthlyReminderOffset43200(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t)
+
+	u, err := s.UpsertGoogleUser(ctx, "sub-30d", "30d@example.com", "30d", "", true, true, 10)
+	if err != nil {
+		t.Fatalf("UpsertGoogleUser: %v", err)
+	}
+	startsAt := time.Now().Add(90 * 24 * time.Hour).Unix()
+	off30d := 43200
+	ev, err := s.CreateEvent(ctx, u.ID, "Annual Domain Renewal", startsAt, &off30d, RecurrenceYearly, 50)
+	if err != nil {
+		t.Fatalf("CreateEvent 43200: %v", err)
+	}
+	if ev.ReminderAt == nil || *ev.ReminderAt != startsAt-43200*60 {
+		t.Fatalf("expected reminder_at %d, got %v", startsAt-43200*60, ev.ReminderAt)
+	}
+	if ev.ReminderSentAt != nil {
+		t.Fatalf("expected reminder_sent_at nil for future 30d reminder, got %v", *ev.ReminderSentAt)
+	}
+}

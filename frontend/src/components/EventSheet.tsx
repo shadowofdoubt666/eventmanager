@@ -22,6 +22,7 @@ const REMINDER_OPTIONS: Array<{ value: ReminderOffset; label: string }> = [
   { value: 15, label: "15m" },
   { value: 60, label: "1h" },
   { value: 1440, label: "1d" },
+  { value: 43200, label: "30d" },
 ];
 
 const RECURRENCE_OPTIONS: Array<{ value: Recurrence; label: string }> = [
@@ -240,7 +241,7 @@ export function EventSheet({
 
           <div>
             <span className="mb-1.5 block text-[12px] font-semibold text-secondary">Reminder</span>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
               {REMINDER_OPTIONS.map((opt) => {
                 const active = reminder === opt.value;
                 return (

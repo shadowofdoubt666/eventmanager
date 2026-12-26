@@ -255,9 +255,9 @@ func TestAPITokenAuthAndRestrictions(t *testing.T) {
 	}
 	_ = json.Unmarshal(rrCreate.Body.Bytes(), &created)
 
-	rrPatch := doBearer(http.MethodPatch, "/api/events/"+created.Event.ID, tokenVal, `{"title":"Concert Updated","starts_at":`+jsonInt(future+3600)+`,"reminder_offset_min":15}`)
+	rrPatch := doBearer(http.MethodPatch, "/api/events/"+created.Event.ID, tokenVal, `{"title":"Concert Updated","starts_at":`+jsonInt(future+3600)+`,"reminder_offset_min":43200}`)
 	if rrPatch.Code != http.StatusOK {
-		t.Fatalf("expected 200 patch event via bearer, got %d: %s", rrPatch.Code, rrPatch.Body.String())
+		t.Fatalf("expected 200 patch event via bearer with 43200 offset, got %d: %s", rrPatch.Code, rrPatch.Body.String())
 	}
 
 	rrDel := doBearer(http.MethodDelete, "/api/events/"+created.Event.ID, tokenVal, "")

@@ -72,6 +72,33 @@ CREATE INDEX IF NOT EXISTS idx_events_recurrence_starts ON events(recurrence, st
 	WHERE recurrence != 'none';
 `,
 	},
+	{
+		version: 3,
+		sql: `
+CREATE TABLE events_new (
+	id                  TEXT PRIMARY KEY,
+	user_id             TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	title               TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 140),
+	starts_at           INTEGER NOT NULL,
+	reminder_offset_min INTEGER CHECK (reminder_offset_min IS NULL OR reminder_offset_min IN (0, 15, 60, 1440, 43200)),
+	reminder_at         INTEGER,
+	reminder_sent_at    INTEGER,
+	created_at          INTEGER NOT NULL,
+	updated_at          INTEGER NOT NULL,
+	recurrence          TEXT NOT NULL DEFAULT 'none' CHECK (recurrence IN ('none', 'daily', 'weekly', 'monthly', 'yearly'))
+);
+INSERT INTO events_new (id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, created_at, updated_at, recurrence)
+SELECT id, user_id, title, starts_at, reminder_offset_min, reminder_at, reminder_sent_at, created_at, updated_at, recurrence
+FROM events;
+DROP TABLE events;
+ALTER TABLE events_new RENAME TO events;
+CREATE INDEX IF NOT EXISTS idx_events_user_starts ON events(user_id, starts_at);
+CREATE INDEX IF NOT EXISTS idx_events_reminder_due ON events(reminder_at)
+	WHERE reminder_at IS NOT NULL AND reminder_sent_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_events_recurrence_starts ON events(recurrence, starts_at)
+	WHERE recurrence != 'none';
+`,
+	},
 }
 
 func (s *Store) migrate() error {

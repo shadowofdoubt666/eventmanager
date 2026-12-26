@@ -532,9 +532,9 @@ func validateEventPayload(p *eventPayload) (string, string, error) {
 	}
 	if p.ReminderOffsetMin != nil {
 		switch *p.ReminderOffsetMin {
-		case 0, 15, 60, 1440:
+		case 0, 15, 60, 1440, 43200:
 		default:
-			return "", "", errors.New("reminder_offset_min must be null, 0, 15, 60, or 1440")
+			return "", "", errors.New("reminder_offset_min must be null, 0, 15, 60, 1440, or 43200")
 		}
 	}
 	recurrence := strings.TrimSpace(strings.ToLower(p.Recurrence))

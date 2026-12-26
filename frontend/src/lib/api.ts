@@ -1,6 +1,6 @@
 import { appUrl } from "./basePath";
 
-export type ReminderOffset = null | 0 | 15 | 60 | 1440;
+export type ReminderOffset = null | 0 | 15 | 60 | 1440 | 43200;
 export type Recurrence = "none" | "daily" | "weekly" | "monthly" | "yearly";
 
 export interface UserProfile {
